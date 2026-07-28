@@ -48,6 +48,7 @@ function buildConfigFromLegacy(env, prefix) {
       tls: env[`${p}IMAP_TLS`] === 'true',
       rejectUnauthorized: env[`${p}IMAP_REJECT_UNAUTHORIZED`] !== 'false',
       mailbox: env[`${p}IMAP_MAILBOX`] || 'INBOX',
+      sentMailbox: env[`${p}IMAP_SENT_MAILBOX`] || null,
     },
     smtp: {
       host: env[`${p}SMTP_HOST`],
@@ -110,6 +111,7 @@ function buildConfigFromShared(env, prefix) {
         ? env[`${p}IMAP_REJECT_UNAUTHORIZED`] !== 'false'
         : imapPreset.rejectUnauthorized,
       mailbox: env[`${p}IMAP_MAILBOX`] || 'INBOX',
+      sentMailbox: env[`${p}IMAP_SENT_MAILBOX`] || null,
     },
     smtp: {
       host: smtpPreset.host,

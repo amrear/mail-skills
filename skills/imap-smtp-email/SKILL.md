@@ -71,6 +71,8 @@ IMAP_PASS=your_password
 IMAP_TLS=true
 IMAP_REJECT_UNAUTHORIZED=true
 IMAP_MAILBOX=INBOX
+# Optional: override automatic Sent-folder discovery
+IMAP_SENT_MAILBOX=Sent
 
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
@@ -267,6 +269,8 @@ node scripts/smtp.js [--account <name>] send --to <email> --subject <text> [opti
 - `--bcc <email>`: BCC recipients
 - `--attach <file>`: Attachments (comma-separated)
 - `--from <email>`: Override default sender
+- `--no-save-sent`: Do not save a copy to the account's Sent mailbox
+- `--sent-mailbox <name>`: Override automatic Sent-mailbox discovery for this send
 
 **Examples:**
 ```bash
@@ -282,6 +286,14 @@ node scripts/smtp.js send --to recipient@example.com --subject "Report" --body "
 # Multiple recipients
 node scripts/smtp.js send --to "a@example.com,b@example.com" --cc "c@example.com" --subject "Update" --body "Team update"
 ```
+
+After SMTP accepts a message, the skill also saves a copy to the account's
+Sent mailbox by default. It discovers the mailbox using the IMAP `\\Sent`
+special-use attribute, then falls back to common mailbox names. Servers with
+unusual folder names can be configured with `IMAP_SENT_MAILBOX` or the
+`--sent-mailbox` option. If SMTP succeeds but the Sent copy cannot be saved,
+the command still reports the delivery as successful and includes the archive
+error in `sentCopy`.
 
 ### test
 Test SMTP connection by sending a test email to yourself.

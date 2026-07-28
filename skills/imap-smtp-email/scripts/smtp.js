@@ -7,10 +7,13 @@
  */
 
 const nodemailer = require('nodemailer');
+const MailComposer = require('nodemailer/lib/mail-composer');
+const crypto = require('crypto');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const config = require('./config');
+const { saveSentCopy } = require('./sent-copy');
 
 function validateReadPath(inputPath) {
   let realPath;
@@ -81,6 +84,20 @@ function createTransporter() {
   });
 }
 
+function buildRawMessage(mailOptions) {
+  return new Promise((resolve, reject) => {
+    const message = new MailComposer(mailOptions).compile();
+    message.build((err, rawMessage) => {
+      if (err) reject(err);
+      else resolve({ rawMessage, envelope: message.getEnvelope() });
+    });
+  });
+}
+
+function createMessageId() {
+  return `<${crypto.randomUUID()}@openclaw>`;
+}
+
 // Send email
 async function sendEmail(options) {
   const transporter = createTransporter();
@@ -102,6 +119,7 @@ async function sendEmail(options) {
     text: options.text || undefined,
     html: options.html || undefined,
     attachments: options.attachments || [],
+    messageId: options.messageId || createMessageId(),
   };
 
   // If neither text nor html provided, use default text
@@ -109,13 +127,35 @@ async function sendEmail(options) {
     mailOptions.text = options.body || '';
   }
 
-  const info = await transporter.sendMail(mailOptions);
+  // Build the MIME message before SMTP submission so the same message can be
+  // appended to the account's Sent mailbox when the server does not archive
+  // SMTP submissions itself.
+  const builtMessage = await buildRawMessage(mailOptions);
+  const info = await transporter.sendMail({
+    raw: builtMessage.rawMessage,
+    envelope: builtMessage.envelope,
+  });
+
+  let sentCopy = { enabled: false };
+  if (options.saveSent !== false) {
+    try {
+      sentCopy = await saveSentCopy(builtMessage.rawMessage, {
+        imapConfig: config.imap,
+        sentMailbox: options.sentMailbox || config.imap.sentMailbox,
+      });
+    } catch (err) {
+      // SMTP has already accepted the message. Do not report the whole send
+      // as failed just because the optional archive copy could not be saved.
+      sentCopy = { saved: false, error: err.message };
+    }
+  }
 
   return {
     success: true,
     messageId: info.messageId,
     response: info.response,
     to: mailOptions.to,
+    sentCopy,
   };
 }
 
@@ -253,6 +293,9 @@ async function main() {
           options.text = options.body;
         }
 
+        options.saveSent = !options['no-save-sent'];
+        options.sentMailbox = options['sent-mailbox'];
+
         result = await sendEmailWithContent(options);
         break;
 
@@ -272,8 +315,8 @@ async function main() {
         console.error('Unknown command:', command);
         console.error('Available commands: send, test, list-accounts');
         console.error('\nUsage:');
-        console.error('  send   --to <email> --subject <text> [--body <text>] [--html] [--cc <email>] [--bcc <email>] [--attach <file>]');
-        console.error('  send   --to <email> --subject <text> --body-file <file> [--html-file <file>] [--attach <file>]');
+        console.error('  send   --to <email> --subject <text> [--body <text>] [--html] [--cc <email>] [--bcc <email>] [--attach <file>] [--no-save-sent]');
+        console.error('  send   --to <email> --subject <text> --body-file <file> [--html-file <file>] [--attach <file>] [--sent-mailbox <name>]');
         console.error('  test   Test SMTP connection');
         process.exit(1);
     }
